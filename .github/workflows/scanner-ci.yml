@@ -141,6 +141,10 @@ jobs:
           for attempt in 1 2 3 4 5; do
             if sudo snap install lxd; then
               echo "lxd installed on attempt $attempt"
+              # Initialise here so a network failure during lxd init is caught
+              # by this step's outcome and classified as a transient outage,
+              # not by action-build where it surfaces as a build failure.
+              sudo lxd init --auto
               exit 0
             fi
             echo "snap store unreachable (attempt $attempt), retrying in 30s..."
@@ -203,10 +207,13 @@ jobs:
 
           # The store can blip during the build and recover before the probe
           # runs, so the probe alone misses it. Scan the snapcraft build log for
-          # outage signatures and treat those as transient too.
-          if grep -rqiE 'api\.snapcraft\.io.*(connection refused|connect: connection)|failed to inject host.s snap|cannot install system snap "snapd"' \
+          # outage signatures and treat those as transient too. This also covers
+          # apt failures inside the LXD build container (base-image dist-upgrade
+          # hitting a mirror blip), which fail before the build runs and are not
+          # a code defect.
+          if grep -rqiE 'api\.snapcraft\.io.*(connection refused|connect: connection)|failed to inject host.s snap|cannot install system snap "snapd"|Command that failed:.*apt-get (-y )?(dist-upgrade|update|install)|Failed to fetch .*(Temporary failure|Connection timed out|Could not connect)|E: Unable to fetch some archives|network related operation failed in a context of no network access' \
             "$HOME/.local/state/snapcraft/log/" 2>/dev/null; then
-            echo "::warning title=Snap Store unreachable::build log shows a store outage during the build; treating as transient."
+            echo "::warning title=Snap build environment unreachable::build log shows a transient store/apt outage during the build; passing."
             exit 0
           fi
 
