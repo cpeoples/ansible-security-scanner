@@ -73,3 +73,24 @@ remediations:
           owner: root
           group: myapp
           mode: '0640'
+
+  gtfobins_sudo_privilege_escalation:
+    secure_fix: |
+      # Never sudo a shell-escapable binary (find/vim/awk/perl/env/nmap/tar...).
+      # Use become: with a specific module, and scope sudoers tightly.
+      - name: Perform the privileged action with a specific module
+        become: true
+        become_method: sudo
+        ansible.builtin.find:
+          paths: /srv/data
+          patterns: "needle"
+        register: matches
+      - name: Enforce a non-escapable, argument-scoped sudoers entry
+        ansible.builtin.copy:
+          dest: /etc/sudoers.d/app-restart
+          mode: '0440'
+          validate: 'visudo -cf %s'
+          content: |
+            # Single, non-escapable command - never a shell/interpreter, never ALL
+            Defaults log_input, log_output
+            appsvc ALL=(root) NOPASSWD: /usr/bin/systemctl restart app.service

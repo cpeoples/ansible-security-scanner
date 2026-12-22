@@ -336,3 +336,26 @@ patterns:
     hipaa: ['164.308(a)(4)(ii)(B)']
     soc2: ['CC6.1', 'CC6.3']
     stig: ['V-220939']
+
+  - id: "gtfobins_sudo_privilege_escalation"
+    category: "privilege_escalation"
+    severity: "CRITICAL"
+    title: "GTFOBins Sudo Privilege-Escalation One-Liner"
+    description: "A task runs a GTFOBins-style escape through `sudo`: invoking a binary that can spawn a shell or run arbitrary commands while elevated. Utilities like `find ... -exec /bin/sh`, `vim -c ':!sh'` / `:py3`, `awk 'BEGIN{system(...)}'`, `perl -e 'exec'`, `env /bin/sh`, `nmap --interactive`, `tar --checkpoint-action=exec`, `less`/`man` with `!sh`, and others are documented on GTFOBins precisely because, when reachable via `sudo` (especially a passwordless/NOPASSWD sudoers entry), they yield a root shell. An Ansible task that shells out to `sudo <gtfobin> <shell-escape>` is either a deliberate local-privilege-escalation step or a planted backdoor - legitimate automation uses `become:`/`become_user:` with a specific module, not a sudo'd shell-escape gadget."
+    regex: "sudo\\s+(?:-[A-Za-z]+\\s+)*(?:find\\s+\\S+[\\s\\S]{0,120}?-exec\\s+(?:/bin/)?(?:ba|z|d)?sh\\b|(?:vi|vim|view)\\s+[\\s\\S]{0,40}?-c\\s+['\"]?:(?:!|py|lua|!!)|awk\\s+['\"]BEGIN\\s*\\{\\s*system\\(|perl\\s+-e\\s+['\"][^'\"]*(?:exec|system)\\(|env\\s+(?:/usr/bin/|/bin/)?(?:ba|z)?sh\\b|nmap\\s+--interactive|tar\\s+[\\s\\S]{0,60}?--checkpoint-action=exec|(?:less|more|man)\\s+[\\s\\S]{0,40}?!(?:/bin/)?sh|(?:python[0-9.]*|ruby|lua|node)\\s+-[ec]\\s+['\"][^'\"]*(?:os\\.system|exec|spawn|/bin/sh)|busybox\\s+(?:sh|ash)\\b|(?:gdb| gdb)\\s+[\\s\\S]{0,60}?-ex\\s+['\"]?!)"
+    positive_examples:
+      - "shell: sudo find / -name needle -exec /bin/sh \\; -quit"
+      - "command: sudo awk 'BEGIN{system(\"/bin/sh\")}'"
+    negative_examples:
+      - "command: sudo systemctl restart nginx"
+      - "shell: sudo apt-get update"
+    recommendation: "Never grant `sudo` to shell-escapable binaries (`find`, `vim`, `awk`, `perl`, `env`, `nmap`, `tar`, `less`, `man`, `gdb`, interpreters). Review every `sudoers` entry against GTFOBins (https://gtfobins.github.io) and scope each to a single non-escapable command with explicit arguments - never a bare binary and never `ALL`. Prefer Ansible `become:` with a specific module over shelling out to `sudo`. Enforce `Defaults!<cmnd> noexec` for commands that must be allowed, enable `sudo` I/O logging (`Defaults log_input,log_output`), and monitor for GTFOBins shell-escape patterns in `sudo` audit logs. Remove `NOPASSWD` wherever possible."
+    cwe: ['CWE-250', 'CWE-269', 'CWE-732']
+    owasp_appsec: ["A04:2021", "A01:2021"]
+    owasp_asvs: [V1.2.1]
+    mitre_attack: ['T1548.003', 'T1059.004']
+    cis_controls: ['CIS-4.1', 'CIS-5.4', 'CIS-8.5']
+    nist_controls: ['AC-6', 'AC-6(1)', 'AC-6(9)', 'AU-2']
+    pci_dss: ['7.2.1', '7.2.2', '10.2.1']
+    hipaa: ['164.312(a)(1)']
+    soc2: ['CC6.1', 'CC6.3']

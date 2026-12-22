@@ -743,3 +743,28 @@ patterns:
     nist_controls: ['AC-3', 'AC-6', 'SC-28']
     pci_dss: ['6.2.4', '7.2.1']
     soc2: ['CC6.1']
+
+  - id: "expect_module_plaintext_secret_in_responses"
+    category: "ansible_specific"
+    severity: "HIGH"
+    title: "ansible.builtin.expect Carries a Plaintext Secret in responses Without no_log"
+    description: "A task uses `ansible.builtin.expect` / `community.general.expect` with a `responses:` map whose answer to a password/passphrase/secret prompt is a hardcoded literal (or an interpolated secret) and the task has no `no_log: true`. `expect` answers interactive prompts; the response values are exactly the secrets being typed into the program (DB passwords, LUKS passphrases, enrollment tokens). Without `no_log: true` these are written verbatim to Ansible output, `-v` logs, AWX/Tower job stdout, and callback plugins. A hardcoded literal is additionally a static credential checked into the playbook."
+    regex: "(?:ansible\\.builtin\\.expect|community\\.general\\.expect)\\s*:(?:(?!no_log\\s*:\\s*(?:true|yes))[^\\n]){0,120}\\n(?:(?!no_log\\s*:\\s*(?:true|yes))[\\s\\S]){0,400}?responses\\s*:(?:(?!no_log\\s*:\\s*(?:true|yes))[\\s\\S]){0,300}?(?:password|passphrase|passwd|secret|token|pin|enrollment)[^\\n:]{0,40}:\\s*['\"](?!\\s*\\{\\{)[^'\"\\n]{3,60}['\"]"
+    positive_examples:
+      - "ansible.builtin.expect:\n    command: /opt/setup\n    responses:\n      '(?i)password': 'S3cr3tP@ss'"
+      - "community.general.expect:\n    command: luks-enroll\n    responses:\n      'Enter passphrase': 'hunter2hunter2'"
+    negative_examples:
+      - "ansible.builtin.expect:\n    command: /opt/setup\n    responses:\n      '(?i)password': \"{{ db_pass }}\"\n    no_log: true"
+      - "ansible.builtin.expect:\n    command: /opt/report\n    responses:\n      'Continue\\?': 'yes'"
+    multiline: true
+    window: 25
+    recommendation: "Add `no_log: true` to every `expect` task that types a secret, so the response values are redacted from output and logs. Never hardcode the secret - source it from Ansible Vault or a secret manager (`{{ vault_db_password }}`, `community.hashi_vault`). Prefer non-interactive auth where possible (env var, credentials file with 0600, `--password-file`) over `expect`-driven prompt answering. Rotate any secret that was previously committed as an `expect` literal."
+    cwe: ['CWE-532', 'CWE-798', 'CWE-522']
+    owasp_appsec: ["A09:2021", "A07:2021"]
+    owasp_asvs: [V7.1.1, V2.1.1]
+    mitre_attack: ['T1552.001', 'T1078']
+    cis_controls: ['CIS-8.5', 'CIS-3.3']
+    nist_controls: ['AU-9', 'IA-5', 'SC-28']
+    pci_dss: ['3.5.1', '8.3.1', '10.2.1']
+    hipaa: ['164.312(a)(2)(iv)']
+    soc2: ['CC6.1', 'CC7.2']

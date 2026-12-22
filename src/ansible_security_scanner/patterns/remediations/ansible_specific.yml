@@ -254,3 +254,18 @@ remediations:
         register: bad_includes
         failed_when: bad_includes.rc == 0
         changed_when: false
+
+  expect_module_plaintext_secret_in_responses:
+    secure_fix: |
+      # Redact with no_log and source the secret from Vault - never a literal.
+      - name: Answer the prompt without leaking the secret
+        ansible.builtin.expect:
+          command: /opt/setup
+          responses:
+            '(?i)password': "{{ vault_setup_password }}"
+        no_log: true
+      # Prefer non-interactive auth where the tool supports it:
+      - name: Non-interactive alternative with a 0600 password file
+        ansible.builtin.command:
+          cmd: /opt/setup --password-file /run/secrets/setup.pw
+        no_log: true

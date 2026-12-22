@@ -39,3 +39,23 @@ remediations:
       - name: Delegate to the first member of a validated inventory group
         ansible.builtin.command: /usr/local/bin/run-on-master.sh
         delegate_to: "{{ groups['kube_master'][0] }}"
+
+  ssh_agent_forwarding_enabled:
+    secure_fix: |
+      # Disable agent forwarding; reach hosts via ProxyJump instead.
+      - name: Disable agent forwarding in the SSH client config
+        ansible.builtin.copy:
+          dest: /etc/ssh/ssh_config.d/no-agent-forward.conf
+          mode: '0644'
+          content: |
+            Host *
+              ForwardAgent no
+      - name: Disable agent forwarding server-side
+        ansible.builtin.lineinfile:
+          path: /etc/ssh/sshd_config
+          regexp: '^\s*AllowAgentForwarding'
+          line: 'AllowAgentForwarding no'
+          validate: 'sshd -t -f %s'
+        notify: restart sshd
+      - name: Reach the target through a bastion without exposing the agent
+        ansible.builtin.command: ssh -J ops-bastion.internal.example.com deploy@target

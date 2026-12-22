@@ -113,6 +113,27 @@ _LOCAL_FILE_SHELL_BINARIES = frozenset(
         "rpm",
         "dpkg",
         "dpkg-query",
+        # Deterministic local utilities whose stdout is a locally-derived
+        # value (a temp-file path, the OS release codename, a shell literal),
+        # not attacker-controllable data. ``register: X`` from these feeding a
+        # ``copy``/``shell`` sink was a recurring ``cross_file_taint`` FP:
+        #   * ``mktemp`` -> a local temp path used as a ``dest:``
+        #   * ``lsb_release`` / ``. /etc/os-release`` -> distro codename baked
+        #     into an APT ``Suites:`` line
+        #   * ``printf``/``echo``/``true`` -> shell literals / formatting
+        #   * ``k3d kubeconfig get`` -> the local k3d cluster's kubeconfig
+        #     written to the invoking user's ``~/.kube/config``
+        "mktemp",
+        "lsb_release",
+        "printf",
+        "echo",
+        "true",
+        "k3d",
+        # POSIX ``.``/``source`` of a local file (``. /etc/os-release``) only
+        # imports shell variables from a filesystem path, same trust surface
+        # as ``cat`` of that file.
+        ".",
+        "source",
     }
 )
 
@@ -214,11 +235,35 @@ def _shell_reads_only_local_files(task: dict, mod: str) -> bool:
     body = _shell_body_from_task(task, mod).strip()
     if not body:
         return False
-    if _NETWORK_SHELL_TOKENS.search(body):
+
+    # Command substitutions ``$(cmd ...)`` / backticks whose INNER binary is
+    # itself a local-file-only lister (``$(dpkg --print-architecture)``,
+    # ``$(uname -m)``) are themselves local. Strip those safe substitutions
+    # before the network-token gate so a ``printf '%s' "$(dpkg ...)"`` body
+    # is not rejected solely for containing ``$(...)``. A substitution whose
+    # inner binary is NOT allowlisted is left intact and will trip the gate.
+    def _strip_safe_substitutions(text: str) -> str:
+        subst_re = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
+
+        def repl(m: re.Match[str]) -> str:
+            inner = (m.group(1) or m.group(2) or "").strip()
+            first = next((tok for tok in inner.split() if not tok.startswith("-")), "")
+            first = first.rsplit("/", 1)[-1]
+            return "" if first in _LOCAL_FILE_SHELL_BINARIES else m.group(0)
+
+        prev = None
+        # Iterate so nested ``$( ... $(...) ...)`` collapse inside-out.
+        while prev != text:
+            prev = text
+            text = subst_re.sub(repl, text)
+        return text
+
+    probe = _strip_safe_substitutions(body)
+    if _NETWORK_SHELL_TOKENS.search(probe):
         return False
     # Split on shell sequencing operators to check each sub-command
     # independently: ``base64 -i /a && cat /b`` is still local-only.
-    segments = re.split(r"\s*(?:&&|\|\||;|\|)\s*", body)
+    segments = re.split(r"\s*(?:&&|\|\||;|\||\n)\s*", probe)
     for seg in segments:
         seg = seg.strip()
         if not seg:

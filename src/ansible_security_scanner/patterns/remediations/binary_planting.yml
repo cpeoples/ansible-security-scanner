@@ -25,3 +25,18 @@ remediations:
           extra_args: "--require-hashes -r requirements.lock.txt"
           virtualenv: /opt/app/venv
           virtualenv_command: /usr/bin/python3 -m venv
+
+  node_modules_bin_planting:
+    secure_fix: |
+      # Never hand-write into node_modules/.bin. Install from a committed
+      # lockfile and let npm generate the shims; keep node_modules immutable.
+      - name: Install Node dependencies reproducibly from the lockfile
+        ansible.builtin.command:
+          cmd: npm ci --omit=dev
+          chdir: /srv/app
+        # npm ci regenerates node_modules/.bin/ shims deterministically;
+        # do not copy/symlink files into .bin yourself.
+      - name: Invoke project-local tools via npx, never a planted shim
+        ansible.builtin.command:
+          cmd: npx --no-install tsc --build
+          chdir: /srv/app

@@ -639,3 +639,71 @@ remediations:
           owner: svc
           group: svc
           mode: '0600'
+
+  cups_browsed_rce_service_enabled:
+    secure_fix: |
+      # Disable and remove cups-browsed; never expose 631/udp.
+      - name: Stop, disable, and mask cups-browsed
+        ansible.builtin.systemd:
+          name: cups-browsed
+          state: stopped
+          enabled: false
+          masked: true
+      - name: Remove the package where printing is not needed
+        ansible.builtin.package:
+          name: cups-browsed
+          state: absent
+      - name: Drop inbound IPP discovery from untrusted networks
+        ansible.posix.firewalld:
+          port: 631/udp
+          state: disabled
+          permanent: true
+          immediate: true
+
+  erlang_otp_ssh_daemon_preauth_rce:
+    secure_fix: |
+      # Upgrade Erlang/OTP to a fixed release (OTP-27.3.3 / 26.2.5.11 /
+      # 25.3.2.20+) for CVE-2025-32433, and firewall the daemon.
+      - name: Install a patched Erlang/OTP
+        ansible.builtin.apt:
+          name: esl-erlang=27.3.3
+          state: present
+          update_cache: true
+      - name: Restrict the Erlang SSH port to the management network
+        ansible.posix.firewalld:
+          rich_rule: "rule family=ipv4 source address=10.0.0.0/8 port port=22 protocol=tcp accept"
+          permanent: true
+          immediate: true
+          state: enabled
+
+  struts2_file_upload_ognl_rce:
+    secure_fix: |
+      # Upgrade struts2-core to >= 6.4.0 and migrate to the Action File
+      # Upload API (CVE-2024-53677 / S2-067). The drop-in upgrade is not enough.
+      - name: Pin struts2-core to a fixed release in the build file
+        ansible.builtin.lineinfile:
+          path: /opt/app/pom.xml
+          regexp: '(<artifactId>struts2-core</artifactId>\s*<version>).*?(</version>)'
+          line: '      <dependency><artifactId>struts2-core</artifactId><version>6.4.0</version></dependency>'
+          backrefs: true
+      - name: Enforce an OGNL static-access lockdown
+        ansible.builtin.lineinfile:
+          path: /opt/app/struts.properties
+          line: 'struts.ognl.allowStaticFieldAccess=false'
+          create: true
+
+  nextjs_middleware_auth_bypass_header:
+    secure_fix: |
+      # Upgrade Next.js (>= 15.2.3 / 14.2.25) for CVE-2025-29927, strip the
+      # abused header at the edge, and re-check authz in the route handler.
+      - name: Pin Next.js to a fixed release
+        ansible.builtin.lineinfile:
+          path: /app/package.json
+          regexp: '("next"\s*:\s*").*?(")'
+          line: '    "next": "15.2.3"'
+          backrefs: true
+      - name: Strip the x-middleware-subrequest header at the proxy
+        ansible.builtin.copy:
+          dest: /etc/nginx/conf.d/strip-mw.conf
+          content: |
+            proxy_set_header x-middleware-subrequest "";

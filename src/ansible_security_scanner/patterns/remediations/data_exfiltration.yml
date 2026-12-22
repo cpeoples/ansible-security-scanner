@@ -38,3 +38,24 @@ remediations:
           src: "/var/log/cap/{{ inventory_hostname }}-{{ ansible_date_time.iso8601_basic }}.pcap"
           mode: put
           encrypt: true
+
+  oauth_device_code_or_refresh_token_phishing:
+    secure_fix: |
+      # Don't run the device-code flow from automation and never exfiltrate
+      # tokens. Use client-credentials / workload identity for service auth.
+      - name: Acquire a service token via client-credentials (no device code)
+        ansible.builtin.uri:
+          url: "https://login.example.com/oauth2/v2.0/token"
+          method: POST
+          body_format: form-urlencoded
+          body:
+            grant_type: client_credentials
+            client_id: "{{ app_id }}"
+            client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+            client_assertion: "{{ signed_client_jwt }}"   # from Vault/managed identity
+            scope: "api://backend/.default"
+          status_code: 200
+        register: token_response
+        no_log: true
+      # Store the token only in an OS keyring/secret manager - never log it,
+      # never POST refresh_token anywhere but the IdP token endpoint.

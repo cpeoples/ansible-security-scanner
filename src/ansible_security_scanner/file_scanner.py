@@ -485,6 +485,81 @@ _SUPPRESS_INSIDE_REGEX_TEST_FILTER: frozenset[str] = frozenset(
     }
 )
 
+# A quoted Splunk Enterprise Security detection-rule name, e.g.
+# ``"ESCU - Dump LSASS via procdump - Rule"`` or
+# ``"ESCU - Linux Install Kernel Module Using Modprobe Utility - Rule"``.
+# These are the NAMES of defensive SIEM detections an ES playbook enables
+# (in an ``es_enabled_detections``/``es_disabled_detections`` list), not
+# operations the playbook performs. Keyword rules that match substrings like
+# ``procdump``, ``lsass``, or ``modprobe`` fire on the detection name itself,
+# which is the opposite of the offensive behavior they target.
+_ESCU_DETECTION_NAME_RE = re.compile(
+    r"""(?<!\w)['"]?\s*ESCU\s*-\s*[^\n'"]*?-\s*Rule\s*['"]?(?!\w)""",
+    re.IGNORECASE,
+)
+
+# Rules whose keyword regex matches a substring inside a Splunk ES
+# detection-rule name. Enabling a detection that hunts for ``procdump`` or
+# ``modprobe`` is defensive content, so the finding is a false positive when
+# the match lies inside one of those quoted ``ESCU - ... - Rule`` names.
+_SUPPRESS_INSIDE_ESCU_DETECTION_NAME: frozenset[str] = frozenset(
+    {
+        "credential_dump_tool",
+        "kernel_module_load",
+        "kernel_module_loading",
+    }
+)
+
+
+_URL_ENCODED_CRED_URL_VALUE_RE = re.compile(r"(?:[a-z][a-z0-9+.\-]*):\/\/", re.IGNORECASE)
+_URL_ENCODED_CRED_URL_USERINFO_RE = re.compile(
+    r"(?:[a-z][a-z0-9+.\-]*):\/\/([^/@\s]+)@", re.IGNORECASE
+)
+
+
+def _url_encoded_value_is_bare_url(captured: str) -> bool:
+    """True iff ``captured`` (the value side of a ``name=value`` URL-form
+    parameter) is a bare URL with no embedded ``user:pass@`` userinfo.
+
+    ``url_encoded_credentials`` flags ``<name>=<value>`` whenever the name
+    carries a credential token (``api``/``key``/``auth``/...). A value that is
+    itself a URL (``API=http://127.0.0.1:8001/api/hec/destinations``) is a
+    LOCATION, not a secret - the same reasoning ``_is_hardcoded_credential``
+    uses to reject ``://`` values. Credentials actually embedded in the URL
+    (``http://user:token@host``) are NOT exempted.
+    """
+    if not _URL_ENCODED_CRED_URL_VALUE_RE.match(captured):
+        return False
+    return _URL_ENCODED_CRED_URL_USERINFO_RE.match(captured) is None
+
+
+def _captured_value(m: re.Match[str]) -> str:
+    """The last capture group of ``m``, or the whole match when it has none."""
+    return m.group(m.lastindex) if m.lastindex else m.group(0)
+
+
+def _all_matches_inside_escu_name(text: str, compiled_pat: re.Pattern[str]) -> bool:
+    """True iff ``compiled_pat`` matches ``text`` only inside Splunk ES
+    detection-rule names (``ESCU - ... - Rule``).
+
+    Used on multi-line YAML-resolved values (e.g. an ``es_enabled_detections``
+    list collapsed into one string). Returns ``False`` when the rule has no
+    match at all (nothing to suppress) or when any match lies OUTSIDE an ESCU
+    name - so a genuine ``modprobe``/``procdump`` sitting next to a detection
+    list still fires.
+    """
+    rule_matches = list(compiled_pat.finditer(text))
+    if not rule_matches:
+        return False
+    escu_spans = [m.span() for m in _ESCU_DETECTION_NAME_RE.finditer(text)]
+    if not escu_spans:
+        return False
+    for rm in rule_matches:
+        rs, re_ = rm.span()
+        if not any(es <= rs and re_ <= ee for es, ee in escu_spans):
+            return False
+    return True
+
 
 def _is_inside_block_scalar(lines: list[str], line_num: int) -> bool:
     """True iff ``lines[line_num-1]`` is inside a YAML block-scalar body.
@@ -2814,6 +2889,25 @@ class FileScanner:
         # Special case: 'body' containing form data with passwords
         if key_lower == "body" and "password=" in value:
             is_credential_key = True
+
+        # Embedded ``setting=value`` pairs inside a list whose PARENT key
+        # merely contains a credential token. Splunk role definitions use
+        # lists like ``tokens_auth_quotas: ["srchJobsQuota=3",
+        # "srchDiskQuota=100", ...]`` - the parent key ``tokens_auth_quotas``
+        # tokenizes to include ``auth``/``token``, so every element inherits
+        # ``is_credential_key``. But each element is a ``settingName=scalar``
+        # config pair whose OWN name (``srchJobsQuota``) is not a credential
+        # field. Re-judge on the embedded key: if it carries no credential
+        # token, the pair is a configuration setting, not a secret. A genuine
+        # ``admin_password=hunter2`` element keeps its embedded credential
+        # token and still fires.
+        embedded = re.match(r"\s*([A-Za-z][\w.-]*)\s*=(?!=)", value)
+        if is_credential_key and embedded and key_lower != "body":
+            embedded_tokens = {
+                tok for tok in re.split(r"[^a-z0-9]+", embedded.group(1).lower()) if tok
+            }
+            if not (embedded_tokens & credential_keys):
+                is_credential_key = False
 
         if is_credential_key and self._is_hardcoded_credential(value):
             line_num = self._find_value_line_number(value, lines)
@@ -5565,6 +5659,26 @@ class FileScanner:
                                     re.IGNORECASE,
                                 ):
                                     continue
+                                # ``<name>=<url>`` where every matched value
+                                # is a bare URL with no ``user:pass@`` userinfo
+                                # (see ``_url_encoded_value_is_bare_url``).
+                                ue_matches = list(compiled_pat.finditer(variant))
+                                if ue_matches and all(
+                                    _url_encoded_value_is_bare_url(_captured_value(mm))
+                                    for mm in ue_matches
+                                ):
+                                    continue
+
+                            # ESCU post-filter: suppress when every match of a
+                            # kernel-module/credential-dump rule in this
+                            # resolved value lies inside a defensive Splunk ES
+                            # detection name (see
+                            # ``_SUPPRESS_INSIDE_ESCU_DETECTION_NAME``).
+                            if (
+                                pat.id in _SUPPRESS_INSIDE_ESCU_DETECTION_NAME
+                                and _all_matches_inside_escu_name(variant, compiled_pat)
+                            ):
+                                continue
 
                             seen.add(dedup_key)
                             report_line = key_line or task_line or 1
@@ -7121,6 +7235,14 @@ class FileScanner:
                 re.IGNORECASE,
             ):
                 return
+            # ``<name>=<scheme>://...`` where the VALUE is a bare URL with no
+            # embedded ``user:pass@`` userinfo (e.g.
+            # ``API=http://127.0.0.1:8001/...``). The param name trips the
+            # regex because it contains ``api``/``key``/``auth``, but a URL is
+            # a location, not a credential; ``user:token@host`` still fires.
+            m = pattern_obj._compiled.search(raw) if pattern_obj._compiled else None
+            if m is not None and _url_encoded_value_is_bare_url(_captured_value(m)):
+                return
             # Database / server config knobs whose ``=value`` pair
             # matches the credential shape (``password_encryption=...``,
             # ``ssl_passphrase_command=...``, ``auth_method=...``) but
@@ -7171,6 +7293,13 @@ class FileScanner:
         if pattern_obj.id in _SUPPRESS_INSIDE_REGEX_TEST_FILTER and 1 <= line_num <= len(all_lines):
             raw = all_lines[line_num - 1]
             if _REGEX_TEST_FILTER_RE.search(raw):
+                return
+
+        if pattern_obj.id in _SUPPRESS_INSIDE_ESCU_DETECTION_NAME and 1 <= line_num <= len(
+            all_lines
+        ):
+            raw = all_lines[line_num - 1]
+            if _ESCU_DETECTION_NAME_RE.search(raw):
                 return
 
         # Jinja test-filter usage: ``{{ 'http://x' is uri }}`` / ``is url``

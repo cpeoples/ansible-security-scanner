@@ -623,3 +623,27 @@ patterns:
     nist_controls: ['CM-6', 'CM-7', 'SI-3', 'SI-7', 'SI-10']
     pci_dss: ['2.2.1', '2.2.4', '6.2.4', '6.3.1']
     soc2: ['CC6.8', 'CC7.1', 'CC8.1']
+
+  # -- PHP Stream-Wrapper RCE Vectors -----------------------------------------
+
+  - id: "php_stream_wrapper_rce_vector"
+    category: "command_injection"
+    severity: "CRITICAL"
+    title: "PHP Stream Wrapper RCE/LFI Vector (php://filter, data://, expect://)"
+    description: "A task deploys or renders PHP that passes attacker-influenced input to a filesystem/include sink using a dangerous stream wrapper: `php://filter` (used to smuggle a base64/ROT13-encoded payload through `include`, the modern 'LFI-to-RCE via php_filter_chain' technique), `data://text/plain;base64,...` (inlines PHP source into an `include`/`require` = direct RCE), or `expect://` (executes a shell command directly through the expect extension). These wrappers turn a benign-looking local-file-inclusion into code execution and are the backbone of 2023-2025 PHP LFI2RCE exploit chains (e.g. CVE-2024/2025 LFI gadget chains against Laravel debug, phpMyAdmin, and various CMS plugins)."
+    regex: "(?:include|include_once|require|require_once|file_get_contents|fopen|readfile|highlight_file|show_source)\\s*\\(?[^;\\n]{0,80}?(?:php://filter/|data://text/|expect://)|(?:php://filter/(?:read|write)=|data://text/plain;base64,|expect://)[^\\s'\"]*"
+    positive_examples:
+      - "include('php://filter/convert.base64-decode/resource=' . $_GET['p']);"
+      - "require 'data://text/plain;base64,PD9waHAgc3lzdGVtKCRfR0VUWydjJ10pOw==';"
+    negative_examples:
+      - "$fh = fopen('/var/log/app.log', 'a');"
+      - "readfile('/srv/static/report.pdf');"
+    recommendation: "Disable dangerous PHP wrappers: set `allow_url_include = Off` (blocks `data://`/`http://` in include context) and remove the `expect` extension. Never pass user input to `include`/`require`/`file_get_contents` - resolve to an allowlisted absolute path with `realpath()` + a prefix check, or map a fixed set of identifiers to known files. Register a restrictive `open_basedir`. Audit with `grep -rnE \"(include|require|file_get_contents|fopen)\\s*\\(.*(php://filter|data://|expect://)\" webroot/`. Add a WAF rule for `php://filter` and `data://text/` in request parameters, and alert on `convert.base64-decode` filter chains."
+    cwe: ["CWE-98", "CWE-78", "CWE-94"]
+    owasp_appsec: ["A03:2021"]
+    owasp_asvs: [V5.2.4, V12.3.1]
+    mitre_attack: ["T1059", "T1505.003"]
+    cis_controls: ["CIS-16.1", "CIS-4.1"]
+    nist_controls: ['SI-10', 'CM-7']
+    pci_dss: ['6.2.4', '6.3.1']
+    soc2: ['CC7.1']

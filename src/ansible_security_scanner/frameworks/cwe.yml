@@ -68,6 +68,10 @@ CWE-95:
   name: "Improper Neutralization of Directives in Dynamically Evaluated Code ('Eval Injection')"
   url: "https://cwe.mitre.org/data/definitions/95.html"
 
+CWE-98:
+  name: "Improper Control of Filename for Include/Require Statement in PHP Program ('PHP Remote File Inclusion')"
+  url: "https://cwe.mitre.org/data/definitions/98.html"
+
 CWE-116:
   name: "Improper Encoding or Escaping of Output"
   url: "https://cwe.mitre.org/data/definitions/116.html"
@@ -129,6 +133,10 @@ CWE-262:
 CWE-264:
   name: "Permissions, Privileges, and Access Controls"
   url: "https://cwe.mitre.org/data/definitions/264.html"
+
+CWE-265:
+  name: "Privilege Issues"
+  url: "https://cwe.mitre.org/data/definitions/265.html"
 
 CWE-266:
   name: "Incorrect Privilege Assignment"
@@ -538,6 +546,9 @@ CWE-1220:
 CWE-1269:
   name: Product Released in Non-Release Configuration
   url: https://cwe.mitre.org/data/definitions/1269.html
+CWE-1321:
+  name: "Improperly Controlled Modification of Object Prototype Attributes ('Prototype Pollution')"
+  url: "https://cwe.mitre.org/data/definitions/1321.html"
 CWE-1326:
   name: Missing Immutable Root of Trust in Hardware
   url: https://cwe.mitre.org/data/definitions/1326.html
