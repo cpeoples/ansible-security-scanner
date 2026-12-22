@@ -127,3 +127,45 @@ remediations:
           argv: [/usr/local/bin/echo-tool, "{{ user_input }}"]
       - name: When a shell is required, fully quote the interpolation
         ansible.builtin.shell: "echo {{ user_input | quote }}"
+
+  nodejs_prototype_pollution_sink:
+    secure_fix: |
+      # Reject __proto__/constructor/prototype keys before any merge of
+      # untrusted input, prefer null-prototype maps, and validate JSON
+      # against a strict schema. Pin lodash >= 4.17.21.
+      - name: Deploy a prototype-pollution-safe merge module
+        ansible.builtin.copy:
+          dest: /srv/app/merge.js
+          mode: '0644'
+          content: |
+            const DANGEROUS = new Set(['__proto__', 'constructor', 'prototype']);
+            function safeMerge(target, src) {
+              for (const key of Object.keys(src)) {
+                if (DANGEROUS.has(key)) continue;          // drop polluting keys
+                target[key] = src[key];
+              }
+              return target;
+            }
+            // Lookup tables with no prototype chain:
+            const map = Object.create(null);
+            // Run node with: node --disable-proto=throw app.js
+
+  php_unserialize_or_phar_deserialization:
+    secure_fix: |
+      # Never unserialize() untrusted input; use json_decode(). If PHP-native
+      # serialization is unavoidable, forbid object instantiation and set
+      # phar.readonly=1 so planted .phar files cannot deserialize.
+      - name: Deploy safe PHP data handling
+        ansible.builtin.copy:
+          dest: /var/www/html/load.php
+          mode: '0644'
+          content: |
+            <?php
+            $data = json_decode($_POST['data'] ?? '', true);   // JSON, not unserialize
+            // If legacy serialize() is required:
+            // $obj = unserialize($raw, ['allowed_classes' => false]);
+      - name: Harden php.ini against PHAR deserialization
+        ansible.builtin.lineinfile:
+          path: /etc/php/8.3/fpm/php.ini
+          regexp: '^;?\s*phar\.readonly'
+          line: 'phar.readonly = On'

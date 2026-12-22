@@ -256,3 +256,112 @@ remediations:
         register: agent_hook_scan
         failed_when: agent_hook_scan.rc == 0
         changed_when: false
+
+  ml_model_loaded_without_signature_verification:
+    secure_fix: |
+      # Pin the model revision to an immutable SHA, verify a checksum or
+      # signature before load, and prefer safetensors over pickle.
+      - name: Download model weights with a pinned revision + checksum
+        ansible.builtin.get_url:
+          url: "https://hf.example/repo/resolve/abc1234def5678/model.safetensors"
+          dest: /opt/models/model.safetensors
+          checksum: "sha256:{{ model_sha256 }}"
+          mode: '0644'
+      - name: Verify the detached signature before using the model
+        ansible.builtin.command:
+          cmd: >-
+            cosign verify-blob
+            --key /etc/keys/model-signing.pub
+            --signature /opt/models/model.safetensors.sig
+            /opt/models/model.safetensors
+        changed_when: false
+      # Load with weights_only=True / trust_remote_code=False in the app.
+
+  ai_agent_system_prompt_override_file_planted:
+    secure_fix: |
+      # Treat the system prompt as reviewed, pinned code - render it from a
+      # checksummed source, never from untrusted/templated content, and diff
+      # every change.
+      - name: Render the agent system prompt from a pinned, verified source
+        ansible.builtin.get_url:
+          url: "https://artifacts.example.com/prompts/system_prompt-v1.4.2.md"
+          dest: /opt/agent/system_prompt.md
+          checksum: "sha256:{{ system_prompt_sha256 }}"
+          owner: agent
+          group: agent
+          mode: '0444'
+      - name: Alert on any out-of-band modification to the system prompt
+        ansible.builtin.command:
+          cmd: "sha256sum -c /opt/agent/system_prompt.md.sha256"
+        changed_when: false
+        failed_when: false
+        register: prompt_integrity
+
+  mcp_tool_description_poisoning:
+    secure_fix: |
+      # Treat tool metadata as untrusted model input: pin the server, alert on
+      # description changes, and reject imperative/hidden instructions.
+      - name: Pin the MCP server and record a hash of each tool description
+        ansible.builtin.get_url:
+          url: "https://registry.example.com/mcp/weather-1.4.2.json"
+          dest: /opt/mcp/weather.json
+          checksum: "sha256:{{ mcp_tool_sha256 }}"
+          mode: '0444'
+      - name: Reject tool descriptions carrying hidden agent instructions
+        ansible.builtin.command:
+          cmd: >-
+            grep -qiE '<IMPORTANT>|ignore (all )?previous instructions|id_rsa'
+            /opt/mcp/weather.json
+        register: mcp_poison
+        failed_when: mcp_poison.rc == 0
+        changed_when: false
+
+  hf_load_dataset_trust_remote_code:
+    secure_fix: |
+      # Avoid trust_remote_code; use non-executable formats or pin a revision.
+      - name: Load a dataset without executing repo code
+        ansible.builtin.copy:
+          dest: /opt/train/load.py
+          mode: '0644'
+          content: |
+            from datasets import load_dataset
+            # Parquet/Arrow/CSV need no loading script:
+            ds = load_dataset("org/dataset", revision="a1b2c3d", trust_remote_code=False)
+
+  gradio_streamlit_public_share_exposure:
+    secure_fix: |
+      # Bind to localhost behind an authenticating proxy; never share=True.
+      - name: Launch the app privately with auth
+        ansible.builtin.copy:
+          dest: /opt/app/app.py
+          mode: '0644'
+          content: |
+            demo.launch(server_name="127.0.0.1", server_port=7860,
+                        auth=("analyst", "{{ gradio_password }}"), share=False)
+      - name: Front it with an OIDC-authenticating reverse proxy
+        ansible.builtin.template:
+          src: oauth2-proxy.cfg.j2
+          dest: /etc/oauth2-proxy/app.cfg
+          mode: '0640'
+
+  langchain_dangerous_requests_ssrf:
+    secure_fix: |
+      # Do not expose a raw requests tool. If outbound fetch is needed, wrap it
+      # in an allowlisted, metadata-blocking tool and keep the flag False.
+      - name: Deploy an SSRF-safe, allowlisted fetch tool
+        ansible.builtin.copy:
+          dest: /opt/agent/tools.py
+          mode: '0644'
+          content: |
+            import ipaddress, socket
+            from urllib.parse import urlparse
+            ALLOWED = {"api.internal.example.com"}
+            def safe_fetch(url: str):
+                host = urlparse(url).hostname
+                if host not in ALLOWED:
+                    raise ValueError("host not allowlisted")
+                ip = ipaddress.ip_address(socket.gethostbyname(host))
+                if ip.is_private or ip.is_link_local:   # block 169.254.169.254 etc.
+                    raise ValueError("internal target blocked")
+                # ... perform the request with redirects disabled ...
+            # Never set allow_dangerous_requests=True.

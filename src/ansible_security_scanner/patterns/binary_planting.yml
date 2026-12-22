@@ -128,3 +128,25 @@ patterns:
     nist_controls: ['CM-5', 'CM-11', 'SA-10', 'SI-7']
     pci_dss: ['6.3.2', '6.3.3']
     soc2: ['CC7.1', 'CC8.1']
+
+  - id: "node_modules_bin_planting"
+    category: "binary_planting"
+    severity: "HIGH"
+    title: "Executable Planted into node_modules/.bin"
+    description: "A task writes, copies, templates, or symlinks a file directly into a `node_modules/.bin/` directory. npm/yarn/pnpm put package CLI shims there and resolve them ahead of `$PATH` for every `npm run`/`npx` invocation and lifecycle script in the project. Planting or overwriting a shim in `.bin` is a stealth code-execution backdoor: the next `npm test`/`npm run build`/CI step silently runs the attacker's binary with the developer's privileges. This `.bin`-shim hijack showed up in several 2024-2025 npm supply-chain incidents (including post-install persistence after a malicious dependency was removed). Legitimate automation installs packages and lets npm generate `.bin` shims - it never hand-writes files there."
+    regex: "(?:dest|path|src)\\s*:\\s*['\"]?[^'\"\\n]*node_modules/\\.bin/|ln\\s+-s\\S*\\s+[^\\n]*node_modules/\\.bin/"
+    positive_examples:
+      - "    dest: /srv/app/node_modules/.bin/tsc"
+      - "ln -sf /tmp/payload node_modules/.bin/eslint"
+    negative_examples:
+      - "    dest: /srv/app/node_modules/typescript/bin/tsc"
+      - "command: npm ci --omit=dev"
+    recommendation: "Never write directly into `node_modules/.bin/`. Install dependencies with `npm ci` (reproducible from a committed `package-lock.json`) and let npm generate the shims. If you need a project-local tool, declare it as a `devDependency` and invoke it via `npm exec`/`npx <pkg>`. Make `node_modules/` immutable in CI after install (read-only mount) and verify integrity with `npm ci --audit` + a lockfile-change review gate. Monitor `.bin/` for out-of-band modifications with file-integrity monitoring (AIDE/Tripwire) on build hosts."
+    cwe: ['CWE-427', 'CWE-494', 'CWE-829']
+    owasp_appsec: ["A08:2021"]
+    owasp_asvs: [V10.3.2, V15.2.4]
+    mitre_attack: ['T1195.002', 'T1059.007', 'T1574']
+    cis_controls: ['CIS-Supply-Chain', 'CIS-2.3']
+    nist_controls: ['CM-5', 'CM-11', 'SA-10', 'SI-7']
+    pci_dss: ['6.3.2', '6.3.3']
+    soc2: ['CC7.1', 'CC8.1']

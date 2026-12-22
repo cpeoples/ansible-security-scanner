@@ -468,3 +468,47 @@ patterns:
     pci_dss: ['6.2.4', '6.3.3']
     hipaa: ['164.312(c)(1)']
     soc2: ['CC7.1', 'CC7.2']
+
+  - id: "nodejs_prototype_pollution_sink"
+    category: "template_injection"
+    severity: "HIGH"
+    title: "Node.js Prototype Pollution Sink (__proto__ / constructor.prototype Write)"
+    description: "A task deploys or renders JavaScript/JSON that writes to `__proto__`, `constructor.prototype`, or merges attacker-controlled keys into an object via a vulnerable deep-merge/`Object.assign`/`lodash.merge`/`setWith`/`_.set` sink. Prototype pollution lets an attacker inject properties onto `Object.prototype`, which then leak into every object in the process - escalating to denial of service, property-injection auth bypass, and (when a polluted property reaches a `child_process`/template sink) remote code execution. This was the root cause of a large wave of 2023-2025 npm advisories (lodash, async, merge, set-value, deep-set, immer forks)."
+    regex: "(?:\\[\\s*['\"]__proto__['\"]\\s*\\]|\\.__proto__\\s*(?:\\[|\\.|=)|\\[\\s*['\"]constructor['\"]\\s*\\]\\s*\\[\\s*['\"]prototype['\"]\\s*\\]|constructor\\s*\\.\\s*prototype\\s*\\[|(?:lodash|_)\\.(?:merge|mergeWith|set|setWith|defaultsDeep)\\s*\\([^)]*(?:req\\.(?:body|query|params)|request\\.|payload|JSON\\.parse))"
+    positive_examples:
+      - "target[\"__proto__\"][key] = value"
+      - "lodash.merge(config, JSON.parse(req.body.data))"
+    negative_examples:
+      - "const proto = Object.getPrototypeOf(instance);"
+      - "logger.info('merge complete')"
+    recommendation: "Reject or strip `__proto__`, `constructor`, and `prototype` keys before any recursive merge of untrusted input. Use `Object.create(null)` for lookup maps, freeze prototypes with `Object.freeze(Object.prototype)` at process start, and prefer `structuredClone` / `Map` over deep-merge of parsed JSON. Upgrade lodash to >= 4.17.21 and audit every `merge`/`set`/`defaultsDeep` call that receives request data. Add `--disable-proto=throw` to the Node.js invocation so writes to `__proto__` throw. Validate parsed JSON against a strict schema (ajv with `additionalProperties: false`) before merging."
+    cwe: ["CWE-1321", "CWE-915"]
+    owasp_appsec: ["A03:2021", "A08:2021"]
+    owasp_asvs: [V5.1.1, V5.2.4]
+    mitre_attack: ["T1059.007"]
+    cis_controls: ["CIS-16.1", "CIS-16.6"]
+    nist_controls: ['SI-10', 'SI-11']
+    pci_dss: ['6.2.4', '6.3.1']
+    soc2: ['CC7.1']
+
+  - id: "php_unserialize_or_phar_deserialization"
+    category: "template_injection"
+    severity: "CRITICAL"
+    title: "PHP Object Injection via unserialize() / PHAR Deserialization"
+    description: "A task deploys or renders PHP that calls `unserialize()` on request-derived input, or references a `phar://` stream wrapper against an attacker-influenced path. PHP object injection (POI) lets an attacker craft a serialized object whose magic methods (`__wakeup`, `__destruct`, `__toString`) form a POP gadget chain ending in `system()`/`eval()`/`file_put_contents()` - a reliable RCE primitive exploited in Magento, WordPress plugins, TYPO3, Laravel, and Joomla CVEs through 2024-2025. `phar://` additionally triggers metadata deserialization on nearly any filesystem function (`file_exists`, `is_dir`, `getimagesize`), so a planted `.phar` is an unserialize sink even without an explicit `unserialize()` call."
+    regex: "\\bunserialize\\s*\\(\\s*(?:\\$_(?:GET|POST|REQUEST|COOKIE|FILES)|\\$_SERVER\\[|base64_decode\\s*\\(\\s*\\$_|file_get_contents\\s*\\(\\s*(?:\"|')?php://input|\\$(?:data|input|payload|body|raw|cookie))|phar://"
+    positive_examples:
+      - "$obj = unserialize($_POST['data']);"
+      - "include('phar://' . $upload . '/x.php');"
+    negative_examples:
+      - "$config = json_decode($raw, true);"
+      - "// unserialize legacy format was removed"
+    recommendation: "Never `unserialize()` untrusted input - use `json_decode()` for data interchange. If PHP-native serialization is unavoidable, pass `['allowed_classes' => false]` (PHP 7+) to forbid object instantiation, or sign the payload with HMAC and verify before deserializing. Block `phar://` by setting `phar.readonly = 1` and never passing user input to filesystem functions; on PHP 8+ use `Phar::interceptFileFuncs()` restraint and validate uploads with magic-byte checks, not extension. Audit with `grep -rnE 'unserialize\\s*\\(' webroot/` and route every hit through a reviewed allowlist. Deploy a WAF rule for the serialized-object marker `O:<int>:` in request bodies."
+    cwe: ["CWE-502", "CWE-915"]
+    owasp_appsec: ["A08:2021", "A03:2021"]
+    owasp_asvs: [V1.5.2, V5.2.4]
+    mitre_attack: ["T1059"]
+    cis_controls: ["CIS-16.1"]
+    nist_controls: ['SI-3', 'SI-10']
+    pci_dss: ['6.2.4', '6.3.1']
+    soc2: ['CC7.1']

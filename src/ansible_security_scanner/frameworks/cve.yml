@@ -347,3 +347,31 @@ CVE-2026-43503:
 CVE-2026-45321:
   name: "Mini Shai-Hulud - self-propagating npm/PyPI supply-chain worm (TeamPCP)"
   url: "https://nvd.nist.gov/vuln/detail/CVE-2026-45321"
+
+CVE-2024-47076:
+  name: "CUPS libcupsfilters cfGetPrinterAttributes5 - no IPP validation (RCE chain)"
+  url: "https://nvd.nist.gov/vuln/detail/CVE-2024-47076"
+
+CVE-2024-47175:
+  name: "CUPS libppd ppdCreatePPDFromIPP2 - unvalidated IPP into PPD (RCE chain)"
+  url: "https://nvd.nist.gov/vuln/detail/CVE-2024-47175"
+
+CVE-2024-47176:
+  name: "CUPS cups-browsed binds UDP 631 / trusts any BrowseRemoteProtocols packet (RCE chain)"
+  url: "https://nvd.nist.gov/vuln/detail/CVE-2024-47176"
+
+CVE-2024-47177:
+  name: "CUPS cups-filters foomatic-rip FoomaticRIPCommandLine arbitrary command execution"
+  url: "https://nvd.nist.gov/vuln/detail/CVE-2024-47177"
+
+CVE-2025-32433:
+  name: "Erlang/OTP SSH server pre-authentication remote code execution (CVSS 10.0)"
+  url: "https://nvd.nist.gov/vuln/detail/CVE-2025-32433"
+
+CVE-2024-53677:
+  name: "Apache Struts2 file-upload path traversal / arbitrary file upload (S2-067)"
+  url: "https://nvd.nist.gov/vuln/detail/CVE-2024-53677"
+
+CVE-2025-29927:
+  name: "Next.js middleware authorization bypass via x-middleware-subrequest header"
+  url: "https://nvd.nist.gov/vuln/detail/CVE-2025-29927"

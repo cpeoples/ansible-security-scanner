@@ -89,3 +89,23 @@ remediations:
       - name: Use the registered value as argv
         ansible.builtin.command:
           argv: [/usr/bin/tool, --arg, "{{ host_fact.stdout }}"]
+
+  php_stream_wrapper_rce_vector:
+    secure_fix: |
+      # Never pass user input to include/require/file_get_contents, and
+      # disable the dangerous wrappers. Map identifiers to allowlisted files.
+      - name: Deploy PHP include with an allowlist (no wrappers)
+        ansible.builtin.copy:
+          dest: /var/www/html/inc.php
+          mode: '0644'
+          content: |
+            <?php
+            $pages = ['home' => 'home.php', 'about' => 'about.php'];
+            $key = $_GET['p'] ?? 'home';
+            if (!isset($pages[$key])) { http_response_code(404); exit; }
+            include __DIR__ . '/pages/' . $pages[$key];   // fixed set, no php:///data://
+      - name: Harden php.ini against URL/data includes
+        ansible.builtin.lineinfile:
+          path: /etc/php/8.3/fpm/php.ini
+          regexp: '^;?\s*allow_url_include'
+          line: 'allow_url_include = Off'

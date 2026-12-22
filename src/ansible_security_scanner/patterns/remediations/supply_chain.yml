@@ -1197,3 +1197,102 @@ remediations:
         register: poisoned_cache_workflows
         failed_when: poisoned_cache_workflows.rc == 0
         changed_when: false
+
+  nodejs_vm2_sandbox_escape_dependency:
+    secure_fix: |
+      # vm2 is discontinued and escapable by design. Remove it and run
+      # untrusted JS in a real isolate (isolated-vm) or OS sandbox.
+      - name: Remove the vm2 dependency
+        ansible.builtin.command:
+          cmd: npm uninstall vm2
+          chdir: /srv/app
+      - name: Install the isolate-based replacement, pinned
+        ansible.builtin.command:
+          cmd: npm install isolated-vm@5.0.1 --save-exact
+          chdir: /srv/app
+      - name: Fail the build if vm2 reappears
+        ansible.builtin.command:
+          cmd: npm ls vm2
+          chdir: /srv/app
+        register: vm2_present
+        failed_when: vm2_present.rc == 0
+        changed_when: false
+
+  composer_install_from_untrusted_source:
+    secure_fix: |
+      # Install from a committed composer.lock with scripts disabled and
+      # exact versions; never from a raw VCS URL or dev-master.
+      - name: Install PHP dependencies reproducibly and safely
+        ansible.builtin.command:
+          cmd: composer install --no-dev --no-scripts --prefer-dist --no-interaction
+          chdir: /var/www/app
+        environment:
+          COMPOSER_ALLOW_SUPERUSER: "0"
+      - name: Audit for known-vulnerable / abandoned packages
+        ansible.builtin.command:
+          cmd: composer audit --abandoned=fail
+          chdir: /var/www/app
+        changed_when: false
+
+  cdn_script_supply_chain_unpinned:
+    secure_fix: |
+      # Drop polyfill.io entirely; self-host or pin other CDN scripts with
+      # Subresource Integrity + crossorigin + an exact version.
+      - name: Deploy page with SRI-pinned, versioned script (no polyfill.io)
+        ansible.builtin.copy:
+          dest: /var/www/html/index.html
+          mode: '0644'
+          content: |
+            <script src="https://cdn.jsdelivr.net/npm/vue@3.4.0/dist/vue.global.prod.js"
+                    integrity="sha384-REPLACE_WITH_REAL_HASH"
+                    crossorigin="anonymous"></script>
+      - name: Enforce SRI via Content-Security-Policy
+        ansible.builtin.lineinfile:
+          path: /etc/nginx/conf.d/csp.conf
+          line: "add_header Content-Security-Policy \"require-sri-for script; script-src 'self' https://cdn.jsdelivr.net\";"
+
+  terraform_remote_module_untrusted_source:
+    secure_fix: |
+      # Pin every remote module to an immutable commit SHA (or a versioned
+      # registry entry) and commit the provider lockfile.
+      - name: Deploy Terraform with a SHA-pinned module source
+        ansible.builtin.copy:
+          dest: /infra/main.tf
+          mode: '0644'
+          content: |
+            module "vpc" {
+              # 40-char commit SHA, not a mutable branch/tag
+              source = "git::https://example.com/vpc.git//modules/vpc?ref=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
+            }
+      - name: Lock provider hashes
+        ansible.builtin.command:
+          cmd: terraform providers lock -platform=linux_amd64
+          chdir: /infra
+        changed_when: false
+
+  slopsquat_hallucinated_package_install:
+    secure_fix: |
+      # Never install an LLM-suggested name blindly. Verify it exists, is the
+      # intended project, and pin it with a hash.
+      - name: Install only verified, pinned, hash-checked dependencies
+        ansible.builtin.pip:
+          name: "requests==2.32.3"
+          extra_args: "--require-hashes -r requirements.lock.txt"
+      - name: Fail if a dependency is not on the internal allowlist
+        ansible.builtin.command:
+          cmd: "grep -qxF 'requests==2.32.3' /etc/pip/allowlist.txt"
+        changed_when: false
+
+  wasm_runtime_loads_untrusted_module:
+    secure_fix: |
+      # Pin and verify the module, then run it with least privilege.
+      - name: Download the wasm module with a checksum
+        ansible.builtin.get_url:
+          url: "https://cdn.example.com/plugin.wasm"
+          dest: /opt/wasm/plugin.wasm
+          checksum: "sha256:{{ wasm_sha256 }}"
+          mode: '0644'
+      - name: Run it sandboxed - no preopened dirs, no network
+        ansible.builtin.command:
+          cmd: wasmtime run /opt/wasm/plugin.wasm
+        changed_when: false

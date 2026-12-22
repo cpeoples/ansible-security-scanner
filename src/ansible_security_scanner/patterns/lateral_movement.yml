@@ -294,3 +294,25 @@ patterns:
     pci_dss: ['7.2.1', '7.2.2', '7.2.5']
     hipaa: ['164.312(a)(1)']
     soc2: ['CC6.2', 'CC6.3']
+
+  - id: "ssh_agent_forwarding_enabled"
+    category: "lateral_movement"
+    severity: "MEDIUM"
+    title: "SSH Agent Forwarding Enabled (ForwardAgent / SSH_AUTH_SOCK Exposure)"
+    description: "A task deploys SSH client config or runs ssh with agent forwarding enabled: `ForwardAgent yes` in an `ssh_config`/`~/.ssh/config`, `ssh -A`, or an exported `SSH_AUTH_SOCK` made reachable on a remote/multi-user host. Agent forwarding exposes the forwarding user's live agent socket on the remote host; anyone with root on that host (or who compromises it) can hijack the socket to authenticate as the user to any system the agent's keys unlock - a classic one-hop-to-many lateral-movement primitive (used in real breaches, including the 2016 GitHub-agent-hijack class). It is almost never needed (ProxyJump is the safe alternative)."
+    regex: "ForwardAgent\\s+yes|\\bssh\\s+(?:-\\w*A\\w*|-A)\\b|AllowAgentForwarding\\s+yes|SSH_AUTH_SOCK\\s*=\\s*['\"]?/[^\\s'\"]+[\\s\\S]{0,80}?(?:ssh|scp)\\s"
+    positive_examples:
+      - "    ForwardAgent yes"
+      - "ansible.builtin.command: ssh -A deploy@jumphost"
+    negative_examples:
+      - "    ForwardAgent no"
+      - "ansible.builtin.command: ssh -J bastion deploy@target"
+    recommendation: "Disable agent forwarding (`ForwardAgent no`, and `AllowAgentForwarding no` in `sshd_config`). Use `ProxyJump` / `ssh -J bastion target` to reach hosts through a bastion without exposing your agent, or `ProxyCommand` with a scoped key. If forwarding is truly unavoidable, restrict it per-host (`Host bastion` block only), require agent confirmation (`ssh-add -c`), and use a hardware-backed key (FIDO2/`sk-` key) so a hijacked socket cannot sign without the physical token. Never forward an agent onto a multi-user or internet-facing host."
+    cwe: ['CWE-522', 'CWE-668', 'CWE-287']
+    owasp_appsec: ["A07:2021", "A01:2021"]
+    owasp_asvs: [V2.1.1, V1.2.2]
+    mitre_attack: ['T1563', 'T1552.004', 'T1021.004']
+    cis_controls: ['CIS-4.1', 'CIS-6.8']
+    nist_controls: ['AC-6', 'IA-5', 'SC-7']
+    pci_dss: ['2.2.1', '7.2.1', '8.3.1']
+    soc2: ['CC6.1', 'CC6.6']

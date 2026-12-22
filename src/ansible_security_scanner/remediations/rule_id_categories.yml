@@ -25,6 +25,7 @@
 rules_by_category:
 
   ai_ml_security:
+    - ai_agent_system_prompt_override_file_planted
     - ai_assistant_config_or_hook_file_planted
     - anthropic_api_key
     - aws_bedrock_access
@@ -76,17 +77,22 @@ rules_by_category:
     - generic_llm_api_key
     - google_ai_api_key
     - gpu_instance_launch
+    - gradio_streamlit_public_share_exposure
+    - hf_load_dataset_trust_remote_code
     - huggingface_model_download
     - huggingface_model_unpinned_revision
     - huggingface_token
     - jupyter_no_auth
     - jupyter_server_start
     - jupyter_serverapp_token_disabled
+    - langchain_dangerous_requests_ssrf
     - langchain_shell_tool_unconstrained
     - langchain_sql_database_chain_return_direct_true
     - llm_agent_network_egress_unrestricted
     - mcp_server_deployed_without_auth
     - mcp_tool_definition_exposes_arbitrary_shell_execution
+    - mcp_tool_description_poisoning
+    - ml_model_loaded_without_signature_verification
     - mlflow_direct_access
     - model_from_url
     - ollama_registry_pull_insecure_true_or_http
@@ -146,6 +152,7 @@ rules_by_category:
     - cicd_token_exposure
     - docker_socket_mounted_into_task
     - elasticsearch_unauthenticated
+    - expect_module_plaintext_secret_in_responses
     - git_checkout_jinja_in_branch_or_refspec
     - kubeconfig_access
     - mongodb_unauthenticated
@@ -181,6 +188,7 @@ rules_by_category:
     - binary_replace_system_path
     - function_command_hijack
     - git_hook_injection
+    - node_modules_bin_planting
     - npm_global_install_untrusted
     - path_trojan_binary
     - pip_install_editable_path
@@ -200,6 +208,7 @@ rules_by_category:
     - indirect_expansion
     - interpreter_inline_code_execution
     - password_in_command_line
+    - php_stream_wrapper_rce_vector
     - powershell_encoded_command
     - process_substitution
     - raw_encoded_powershell
@@ -248,6 +257,7 @@ rules_by_category:
     - mega_cmd_exfiltration
     - network_configuration_collection
     - network_data_exfiltration
+    - oauth_device_code_or_refresh_token_phishing
     - process_list_collection
     - python_http_server_exfil
     - rclone_config_setup
@@ -500,6 +510,7 @@ rules_by_category:
     - include_role_from_url
     - local_action_shell
     - psexec_style_service_install
+    - ssh_agent_forwarding_enabled
     - wait_for_port_scan
     - winrm_unencrypted_transport
 
@@ -765,6 +776,7 @@ rules_by_category:
     - become_method_unsafe
     - cron_privilege_abuse
     - dangerous_world_writable
+    - gtfobins_sudo_privilege_escalation
     - service_privilege_abuse
     - setuid_binary_creation
     - sudo_nopasswd
@@ -817,6 +829,7 @@ rules_by_category:
     - callback_plugins_path_untrusted
     - callback_whitelist_arbitrary
     - cargo_install_from_git_unpinned
+    - cdn_script_supply_chain_unpinned
     - check_point_quantum_vulnerable_install
     - ci_cache_restored_in_privileged_pull_request_target_job
     - ci_oidc_token_minted_then_piped_to_signing
@@ -824,6 +837,7 @@ rules_by_category:
     - citrix_netscaler_management_interface_exposed_to_internet
     - cloudflared_tunnel_install_arbitrary
     - compose_db_port_bound_0_0_0_0
+    - composer_install_from_untrusted_source
     - config_file_with_embedded_run_on_event_command
     - connectwise_screenconnect_vulnerable_install
     - container_image_over_http_registry
@@ -891,6 +905,7 @@ rules_by_category:
     - molecule_disable_tls_verify
     - molecule_docker_socket_mount
     - molecule_privileged_container
+    - nodejs_vm2_sandbox_escape_dependency
     - npm_install_runs_postinstall_scripts_from_untrusted_registry
     - npm_registry_plaintext_http_strict_ssl_false
     - olm_catalogsource_untrusted_image_pull_always
@@ -919,14 +934,17 @@ rules_by_category:
     - selfhosted_runner_untrusted_event
     - shai_hulud_c2_or_payload_endpoint_referenced
     - sigstore_policy_controller_warn_not_enforce
+    - slopsquat_hallucinated_package_install
     - slsa_provenance_verification_missing
     - strategy_plugin_custom
     - terraform_local_state_backend_for_production_stack
+    - terraform_remote_module_untrusted_source
     - terraform_s3_backend_without_encryption_or_kms
     - terraform_state_bucket_no_lock_or_versioning_disabled
     - terraform_variable_with_secret_value_sensitive_false
     - trivy_teampcp_backdoored_image_or_c2_referenced
     - uri_get_url_token_in_url_query_or_userinfo
+    - wasm_runtime_loads_untrusted_module
     - wget_pipe_to_shell
     - xz_liblzma_backdoored_version_install
     - yum_sslverify_false
@@ -943,10 +961,12 @@ rules_by_category:
     - citrix_netscaler_vulnerable_firmware_pinned
     - clickhouse_access_management_user_enabled
     - crontab_modification
+    - cups_browsed_rce_service_enabled
     - dirtyclone_vulnerable_skb_module_enabled
     - dll_search_order_hijack_drop_into_system_or_program_files
     - efi_secureboot_disabled_or_uefi_vars_tampered
     - elasticsearch_xpack_security_disabled_bound_public
+    - erlang_otp_ssh_daemon_preauth_rce
     - event_log_clear_windows
     - file_permission_777
     - firewall_rule_modification
@@ -973,6 +993,7 @@ rules_by_category:
     - macos_system_integrity_protection_disabled_csrutil
     - mokutil_secure_boot_disabled_or_sbat_bypass
     - mysql_grant_file_privilege
+    - nextjs_middleware_auth_bypass_header
     - openssh_regresshion_vulnerable_install
     - polkit_rule_world_allow_any_user
     - postgres_alter_role_superuser
@@ -989,6 +1010,7 @@ rules_by_category:
     - shadow_file_access
     - ssh_keygen_empty_passphrase_privileged_key
     - sshd_weak_hostkey_dsa_or_rsa_under_2048
+    - struts2_file_upload_ognl_rce
     - system_service_manipulation
     - systemd_timer_persistence_world_writable_unit
     - user_account_creation
@@ -1006,6 +1028,8 @@ rules_by_category:
     - jinja2_render_sensitive_var
     - jinja2_safe_filter_on_user_input
     - jinja2_set_from_env
+    - nodejs_prototype_pollution_sink
+    - php_unserialize_or_phar_deserialization
     - template_command_substitution
     - template_in_file_path
     - template_in_sql_query
